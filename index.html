@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=255, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Wetter Trier – LAMBERT Widget</title>
   <style>
     * {
@@ -12,18 +12,30 @@
     }
 
     html, body {
-      width: 255px;
-      height: 320px;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
       background: transparent;
       -webkit-font-smoothing: antialiased;
     }
 
+    /* Zentriert das skalierte Widget im iframe */
+    .stage {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Feste Design-Basis: 255 x 320 px (wird per JS skaliert) */
     .widget {
       position: relative;
       width: 255px;
       height: 320px;
+      flex-shrink: 0;
       border-radius: 20px;
       padding: 18px 18px 16px;
       display: flex;
@@ -34,6 +46,8 @@
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.35);
       background: linear-gradient(160deg, #4b6cb7 0%, #2c3e50 100%);
       transition: background 0.8s ease;
+      transform-origin: center center;
+      will-change: transform;
     }
 
     /* Dynamische Wetter-Stimmungen */
@@ -154,10 +168,19 @@
       line-height: 1;
     }
 
-    .icon {
-      font-size: 46px;
-      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.25));
-      line-height: 1;
+    .icon-wrap {
+      width: 64px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.28));
+    }
+
+    .icon-wrap svg {
+      width: 64px;
+      height: 64px;
+      display: block;
     }
 
     .condition {
@@ -216,78 +239,228 @@
   </style>
 </head>
 <body>
-  <div id="widget" class="widget cloudy">
-    <div class="rain-layer"></div>
+  <div class="stage">
+    <div id="widget" class="widget cloudy">
+      <div class="rain-layer"></div>
 
-    <div class="top">
-      <div class="location">
-        <h1>Trier</h1>
-        <div class="sub" id="dateText">Lade Datum…</div>
-      </div>
-      <div class="live-badge">
-        <span class="dot"></span>
-        <span>Live</span>
-      </div>
-    </div>
-
-    <div class="center">
-      <div class="temp-row">
-        <div class="temp" id="temp">--°</div>
-        <div class="icon" id="icon">⛅</div>
-      </div>
-      <div class="condition" id="condition">Lade Wetter…</div>
-      <div class="minmax" id="minmax">H: --° · T: --°</div>
-    </div>
-
-    <div>
-      <div class="details">
-        <div class="pill">
-          <div class="label">Gefühlt</div>
-          <div class="val" id="feels">--°</div>
+      <div class="top">
+        <div class="location">
+          <h1>Trier</h1>
+          <div class="sub" id="dateText">Lade Datum…</div>
         </div>
-        <div class="pill">
-          <div class="label">Wind</div>
-          <div class="val" id="wind">-- km/h</div>
-        </div>
-        <div class="pill">
-          <div class="label">Regen</div>
-          <div class="val" id="precip">-- %</div>
+        <div class="live-badge">
+          <span class="dot"></span>
+          <span>Live</span>
         </div>
       </div>
-      <div class="footer-note">
-        <span>LAMBERT Wetter</span>
-        <span id="updated">--:--</span>
+
+      <div class="center">
+        <div class="temp-row">
+          <div class="temp" id="temp">--°</div>
+          <div class="icon-wrap" id="iconWrap" aria-hidden="true"></div>
+        </div>
+        <div class="condition" id="condition">Lade Wetter…</div>
+        <div class="minmax" id="minmax">H: --° · T: --°</div>
+      </div>
+
+      <div>
+        <div class="details">
+          <div class="pill">
+            <div class="label">Gefühlt</div>
+            <div class="val" id="feels">--°</div>
+          </div>
+          <div class="pill">
+            <div class="label">Wind</div>
+            <div class="val" id="wind">-- km/h</div>
+          </div>
+          <div class="pill">
+            <div class="label">Regen</div>
+            <div class="val" id="precip">-- %</div>
+          </div>
+        </div>
+        <div class="footer-note">
+          <span>LAMBERT Wetter</span>
+          <span id="updated">--:--</span>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
+    // Automatische Skalierung an jede iframe-Größe
+    const BASE_W = 255;
+    const BASE_H = 320;
+    const widgetEl = document.getElementById("widget");
+
+    function fitToViewport() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (!w || !h) return;
+      const scale = Math.min(w / BASE_W, h / BASE_H);
+      widgetEl.style.transform = `scale(${scale})`;
+    }
+
+    fitToViewport();
+    window.addEventListener("resize", fitToViewport);
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(fitToViewport).observe(document.documentElement);
+    }
+
+    // Vektor-Wetter-Icons (keine Emojis)
+    const SVG_ICONS = {
+      sun: `
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="sunG" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#FFE169"/>
+              <stop offset="1" stop-color="#FF9F1C"/>
+            </linearGradient>
+          </defs>
+          <g stroke="#FFD166" stroke-width="3.5" stroke-linecap="round">
+            <line x1="32" y1="6" x2="32" y2="12"/>
+            <line x1="32" y1="52" x2="32" y2="58"/>
+            <line x1="6" y1="32" x2="12" y2="32"/>
+            <line x1="52" y1="32" x2="58" y2="32"/>
+            <line x1="13.6" y1="13.6" x2="17.8" y2="17.8"/>
+            <line x1="46.2" y1="46.2" x2="50.4" y2="50.4"/>
+            <line x1="50.4" y1="13.6" x2="46.2" y2="17.8"/>
+            <line x1="17.8" y1="46.2" x2="13.6" y2="50.4"/>
+          </g>
+          <circle cx="32" cy="32" r="14" fill="url(#sunG)"/>
+        </svg>`,
+
+      moon: `
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="moonG" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#F8FAFC"/>
+              <stop offset="1" stop-color="#CBD5E1"/>
+            </linearGradient>
+          </defs>
+          <path d="M44.5 39.2A17.5 17.5 0 0 1 24.8 14a18 18 0 1 0 19.7 25.2Z" fill="url(#moonG)"/>
+        </svg>`,
+
+      partlyCloudy: `
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="pcSun" x1="28" y1="10" x2="50" y2="32" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#FFE169"/>
+              <stop offset="1" stop-color="#FF9F1C"/>
+            </linearGradient>
+            <linearGradient id="pcCloud" x1="12" y1="26" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#FFFFFF"/>
+              <stop offset="1" stop-color="#CBD5E1"/>
+            </linearGradient>
+          </defs>
+          <circle cx="40" cy="22" r="11" fill="url(#pcSun)"/>
+          <path d="M20 48h25a10 10 0 0 0 1.2-19.9A13 13 0 0 0 21.4 25 9.5 9.5 0 0 0 20 48Z" fill="url(#pcCloud)"/>
+        </svg>`,
+
+      cloud: `
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="clBack" x1="20" y1="16" x2="56" y2="42" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#E2E8F0"/>
+              <stop offset="1" stop-color="#94A3B8"/>
+            </linearGradient>
+            <linearGradient id="clFront" x1="10" y1="26" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#FFFFFF"/>
+              <stop offset="1" stop-color="#CBD5E1"/>
+            </linearGradient>
+          </defs>
+          <path d="M28 38h20a8.5 8.5 0 0 0 .9-16.9A11 11 0 0 0 27.6 19a8 8 0 0 0 .4 19Z" fill="url(#clBack)" opacity="0.85"/>
+          <path d="M18 50h26a10 10 0 0 0 1.1-19.9A13.5 13.5 0 0 0 19.3 27 9.5 9.5 0 0 0 18 50Z" fill="url(#clFront)"/>
+        </svg>`,
+
+      fog: `
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="fogCloud" x1="12" y1="16" x2="52" y2="38" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#FFFFFF"/>
+              <stop offset="1" stop-color="#CBD5E1"/>
+            </linearGradient>
+          </defs>
+          <path d="M18 38h28a9 9 0 0 0 1-17.9A12.5 12.5 0 0 0 22.8 18 9 9 0 0 0 18 38Z" fill="url(#fogCloud)"/>
+          <g stroke="#E2E8F0" stroke-width="3.5" stroke-linecap="round">
+            <line x1="14" y1="45" x2="50" y2="45" opacity="0.85"/>
+            <line x1="19" y1="52" x2="45" y2="52" opacity="0.6"/>
+          </g>
+        </svg>`,
+
+      rain: `
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="rnCloud" x1="12" y1="14" x2="52" y2="40" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#FFFFFF"/>
+              <stop offset="1" stop-color="#94A3B8"/>
+            </linearGradient>
+          </defs>
+          <path d="M18 40h28a9.5 9.5 0 0 0 1-18.9A13 13 0 0 0 21.8 19 9.5 9.5 0 0 0 18 40Z" fill="url(#rnCloud)"/>
+          <g stroke="#7DD3FC" stroke-width="3.5" stroke-linecap="round">
+            <line x1="22" y1="46" x2="18" y2="54"/>
+            <line x1="33" y1="46" x2="29" y2="56"/>
+            <line x1="44" y1="46" x2="40" y2="54"/>
+          </g>
+        </svg>`,
+
+      snow: `
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="snCloud" x1="12" y1="14" x2="52" y2="40" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#FFFFFF"/>
+              <stop offset="1" stop-color="#CBD5E1"/>
+            </linearGradient>
+          </defs>
+          <path d="M18 40h28a9.5 9.5 0 0 0 1-18.9A13 13 0 0 0 21.8 19 9.5 9.5 0 0 0 18 40Z" fill="url(#snCloud)"/>
+          <g fill="#E0F2FE">
+            <circle cx="22" cy="49" r="3"/>
+            <circle cx="32" cy="54" r="3"/>
+            <circle cx="42" cy="49" r="3"/>
+          </g>
+        </svg>`,
+
+      storm: `
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="stCloud" x1="12" y1="12" x2="52" y2="38" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#E2E8F0"/>
+              <stop offset="1" stop-color="#64748B"/>
+            </linearGradient>
+          </defs>
+          <path d="M18 39h28a9.5 9.5 0 0 0 1-18.9A13 13 0 0 0 21.8 18 9.5 9.5 0 0 0 18 39Z" fill="url(#stCloud)"/>
+          <path d="M35 37l-8 12h6l-3 10 11-14h-6l4-8h-4Z" fill="#FACC15"/>
+        </svg>`
+    };
+
     const LAT = 49.7567;
     const LON = 6.6414;
 
     const weatherMap = {
-      0:  { text: "Klarer Himmel", icon: "☀️", nightIcon: "🌙", cls: "clear-day", nightCls: "clear-night" },
-      1:  { text: "Überwiegend klar", icon: "🌤️", nightIcon: "🌙", cls: "clear-day", nightCls: "clear-night" },
-      2:  { text: "Teilweise bewölkt", icon: "⛅", nightIcon: "☁️", cls: "cloudy", nightCls: "clear-night" },
-      3:  { text: "Bewölkt", icon: "☁️", nightIcon: "☁️", cls: "cloudy", nightCls: "cloudy" },
-      45: { text: "Nebel", icon: "🌫️", nightIcon: "🌫️", cls: "cloudy", nightCls: "cloudy" },
-      48: { text: "Raureifnebel", icon: "🌫️", nightIcon: "🌫️", cls: "cloudy", nightCls: "cloudy" },
-      51: { text: "Leichter Niesel", icon: "🌦️", nightIcon: "🌧️", cls: "rain", nightCls: "rain" },
-      53: { text: "Nieselregen", icon: "🌦️", nightIcon: "🌧️", cls: "rain", nightCls: "rain" },
-      55: { text: "Starker Niesel", icon: "🌧️", nightIcon: "🌧️", cls: "rain", nightCls: "rain" },
-      61: { text: "Leichter Regen", icon: "🌧️", nightIcon: "🌧️", cls: "rain", nightCls: "rain" },
-      63: { text: "Mäßiger Regen", icon: "🌧️", nightIcon: "🌧️", cls: "rain", nightCls: "rain" },
-      65: { text: "Starker Regen", icon: "🌧️", nightIcon: "🌧️", cls: "rain", nightCls: "rain" },
-      71: { text: "Leichter Schnee", icon: "🌨️", nightIcon: "🌨️", cls: "snow", nightCls: "snow" },
-      73: { text: "Schneefall", icon: "❄️", nightIcon: "❄️", cls: "snow", nightCls: "snow" },
-      75: { text: "Starker Schnee", icon: "❄️", nightIcon: "❄️", cls: "snow", nightCls: "snow" },
-      80: { text: "Regenschauer", icon: "🌦️", nightIcon: "🌧️", cls: "rain", nightCls: "rain" },
-      81: { text: "Starke Schauer", icon: "🌧️", nightIcon: "🌧️", cls: "rain", nightCls: "rain" },
-      82: { text: "Heftige Schauer", icon: "⛈️", nightIcon: "⛈️", cls: "storm", nightCls: "storm" },
-      95: { text: "Gewitter", icon: "⛈️", nightIcon: "⛈️", cls: "storm", nightCls: "storm" },
-      96: { text: "Gewitter & Hagel", icon: "⛈️", nightIcon: "⛈️", cls: "storm", nightCls: "storm" },
-      99: { text: "Schweres Gewitter", icon: "⛈️", nightIcon: "⛈️", cls: "storm", nightCls: "storm" }
+      0:  { text: "Klarer Himmel",     icon: "sun",          nightIcon: "moon",  cls: "clear-day", nightCls: "clear-night" },
+      1:  { text: "Überwiegend klar",  icon: "sun",          nightIcon: "moon",  cls: "clear-day", nightCls: "clear-night" },
+      2:  { text: "Teilweise bewölkt", icon: "partlyCloudy", nightIcon: "cloud", cls: "cloudy",    nightCls: "clear-night" },
+      3:  { text: "Bewölkt",           icon: "cloud",        nightIcon: "cloud", cls: "cloudy",    nightCls: "cloudy" },
+      45: { text: "Nebel",             icon: "fog",          nightIcon: "fog",   cls: "cloudy",    nightCls: "cloudy" },
+      48: { text: "Raureifnebel",      icon: "fog",          nightIcon: "fog",   cls: "cloudy",    nightCls: "cloudy" },
+      51: { text: "Leichter Niesel",   icon: "rain",         nightIcon: "rain",  cls: "rain",      nightCls: "rain" },
+      53: { text: "Nieselregen",       icon: "rain",         nightIcon: "rain",  cls: "rain",      nightCls: "rain" },
+      55: { text: "Starker Niesel",    icon: "rain",         nightIcon: "rain",  cls: "rain",      nightCls: "rain" },
+      61: { text: "Leichter Regen",    icon: "rain",         nightIcon: "rain",  cls: "rain",      nightCls: "rain" },
+      63: { text: "Mäßiger Regen",     icon: "rain",         nightIcon: "rain",  cls: "rain",      nightCls: "rain" },
+      65: { text: "Starker Regen",     icon: "rain",         nightIcon: "rain",  cls: "rain",      nightCls: "rain" },
+      71: { text: "Leichter Schnee",   icon: "snow",         nightIcon: "snow",  cls: "snow",      nightCls: "snow" },
+      73: { text: "Schneefall",        icon: "snow",         nightIcon: "snow",  cls: "snow",      nightCls: "snow" },
+      75: { text: "Starker Schnee",    icon: "snow",         nightIcon: "snow",  cls: "snow",      nightCls: "snow" },
+      80: { text: "Regenschauer",      icon: "rain",         nightIcon: "rain",  cls: "rain",      nightCls: "rain" },
+      81: { text: "Starke Schauer",    icon: "rain",         nightIcon: "rain",  cls: "rain",      nightCls: "rain" },
+      82: { text: "Heftige Schauer",   icon: "storm",        nightIcon: "storm", cls: "storm",     nightCls: "storm" },
+      95: { text: "Gewitter",          icon: "storm",        nightIcon: "storm", cls: "storm",     nightCls: "storm" },
+      96: { text: "Gewitter & Hagel",  icon: "storm",        nightIcon: "storm", cls: "storm",     nightCls: "storm" },
+      99: { text: "Schweres Gewitter", icon: "storm",        nightIcon: "storm", cls: "storm",     nightCls: "storm" }
     };
+
+    // Initiales Platzhalter-Icon anzeigen
+    document.getElementById("iconWrap").innerHTML = SVG_ICONS.partlyCloudy;
 
     async function loadWeather() {
       try {
@@ -298,12 +471,15 @@
 
         const cur = data.current;
         const day = data.daily;
-        const info = weatherMap[cur.weather_code] || { text: "Wechselhaft", icon: "⛅", nightIcon: "☁️", cls: "cloudy", nightCls: "cloudy" };
+        const info = weatherMap[cur.weather_code] || {
+          text: "Wechselhaft", icon: "partlyCloudy", nightIcon: "cloud", cls: "cloudy", nightCls: "cloudy"
+        };
         const isDay = cur.is_day === 1;
+        const iconKey = isDay ? info.icon : info.nightIcon;
 
-        document.getElementById("widget").className = "widget " + (isDay ? info.cls : info.nightCls);
+        widgetEl.className = "widget " + (isDay ? info.cls : info.nightCls);
         document.getElementById("temp").textContent = `${Math.round(cur.temperature_2m)}°`;
-        document.getElementById("icon").textContent = isDay ? info.icon : info.nightIcon;
+        document.getElementById("iconWrap").innerHTML = SVG_ICONS[iconKey] || SVG_ICONS.cloud;
         document.getElementById("condition").textContent = info.text;
         document.getElementById("minmax").textContent = `H: ${Math.round(day.temperature_2m_max[0])}° · T: ${Math.round(day.temperature_2m_min[0])}°`;
         document.getElementById("feels").textContent = `${Math.round(cur.apparent_temperature)}°`;
@@ -323,7 +499,7 @@
     }
 
     loadWeather();
-    setInterval(loadWeather, 15 * 60 * 1000); // alle 15 Min. aktualisieren
+    setInterval(loadWeather, 15 * 60 * 1000);
   </script>
 </body>
 </html>
