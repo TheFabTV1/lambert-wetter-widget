@@ -30,7 +30,7 @@
       overflow: hidden;
     }
 
-    /* Feste Design-Basis: 255 x 320 px (wird per JS skaliert) */
+    /* Feste Design-Basis: 255 x 320 px (wird per JS skaliert), ohne Schatten */
     .widget {
       position: relative;
       width: 255px;
@@ -43,7 +43,7 @@
       justify-content: space-between;
       color: #ffffff;
       overflow: hidden;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      box-shadow: none;
       background: linear-gradient(160deg, #4b6cb7 0%, #2c3e50 100%);
       transition: background 0.8s ease;
       transform-origin: center center;
@@ -145,7 +145,6 @@
       height: 6px;
       border-radius: 50%;
       background: #4ade80;
-      box-shadow: 0 0 8px #4ade80;
     }
 
     /* Hauptbereich */
@@ -162,31 +161,33 @@
     }
 
     .temp {
-      font-size: 56px;
+      font-size: 52px;
       font-weight: 300;
       letter-spacing: -0.04em;
       line-height: 1;
     }
 
+    /* 40 % größeres Icon ohne Schatten */
     .icon-wrap {
-      width: 64px;
-      height: 64px;
+      width: 90px;
+      height: 90px;
+      flex-shrink: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.28));
+      margin-right: -6px;
     }
 
     .icon-wrap svg {
-      width: 64px;
-      height: 64px;
+      width: 90px;
+      height: 90px;
       display: block;
     }
 
     .condition {
       font-size: 15px;
       font-weight: 600;
-      margin-top: 8px;
+      margin-top: 6px;
     }
 
     .minmax {
@@ -233,8 +234,18 @@
       display: flex;
       justify-content: space-between;
       font-size: 10px;
-      opacity: 0.65;
+      opacity: 0.75;
       margin-top: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Sanftes Blinken für Variante 2 (verhindert Springen der Zahlen) */
+    .colon {
+      display: inline-block;
+      transition: opacity 0.15s ease;
+    }
+    .colon.dim {
+      opacity: 0.25;
     }
   </style>
 </head>
@@ -280,14 +291,27 @@
         </div>
         <div class="footer-note">
           <span>LAMBERT Wetter</span>
-          <span id="updated">--:--</span>
+          <span id="updated">--:-- Uhr</span>
         </div>
       </div>
     </div>
   </div>
 
   <script>
+    // =====================================================
+    // UHRZEIT-EINSTELLUNGEN (beide Varianten verfügbar)
+    // =====================================================
+    // true  = Variante 2: blinkender Doppelpunkt (Standard)
+    // false = Variante 1: ruhige Live-Uhrzeit ohne Blinken
+    // Kann auch per URL gesteuert werden: ?blink=0 oder ?blink=1
+    const params = new URLSearchParams(window.location.search);
+    const BLINK_COLON = params.has("blink") ? params.get("blink") !== "0" : true;
+    // Optional Sekunden anzeigen: ?sec=1
+    const SHOW_SECONDS = params.get("sec") === "1";
+
+    // =====================================================
     // Automatische Skalierung an jede iframe-Größe
+    // =====================================================
     const BASE_W = 255;
     const BASE_H = 320;
     const widgetEl = document.getElementById("widget");
@@ -306,7 +330,35 @@
       new ResizeObserver(fitToViewport).observe(document.documentElement);
     }
 
+    // =====================================================
+    // Live-Uhrzeit (Variante 1 & Variante 2 kombiniert)
+    // =====================================================
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("dateText").textContent = now.toLocaleDateString("de-DE", {
+        weekday: "short", day: "2-digit", month: "short"
+      });
+
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const ss = String(now.getSeconds()).padStart(2, "0");
+
+      if (BLINK_COLON) {
+        // Variante 2: Doppelpunkt blinkt im Sekundentakt
+        const colonClass = now.getSeconds() % 2 === 0 ? "colon" : "colon dim";
+        const secPart = SHOW_SECONDS ? `<span class="${colonClass}">:</span>${ss}` : "";
+        document.getElementById("updated").innerHTML =
+          `${hh}<span class="${colonClass}">:</span>${mm}${secPart} Uhr`;
+      } else {
+        // Variante 1: Ruhige Live-Uhrzeit
+        const secPart = SHOW_SECONDS ? `:${ss}` : "";
+        document.getElementById("updated").textContent = `${hh}:${mm}${secPart} Uhr`;
+      }
+    }
+
+    // =====================================================
     // Vektor-Wetter-Icons (keine Emojis)
+    // =====================================================
     const SVG_ICONS = {
       sun: `
         <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -485,21 +537,17 @@
         document.getElementById("feels").textContent = `${Math.round(cur.apparent_temperature)}°`;
         document.getElementById("wind").textContent = `${Math.round(cur.wind_speed_10m)} km/h`;
         document.getElementById("precip").textContent = `${day.precipitation_probability_max[0] ?? 0} %`;
-
-        const now = new Date();
-        document.getElementById("dateText").textContent = now.toLocaleDateString("de-DE", {
-          weekday: "short", day: "2-digit", month: "short"
-        });
-        document.getElementById("updated").textContent = now.toLocaleTimeString("de-DE", {
-          hour: "2-digit", minute: "2-digit"
-        }) + " Uhr";
       } catch (e) {
         document.getElementById("condition").textContent = "Offline / Fehler";
       }
     }
 
+    // Starten
+    updateClock();
+    setInterval(updateClock, 1000);
+
     loadWeather();
-    setInterval(loadWeather, 15 * 60 * 1000);
+    setInterval(loadWeather, 15 * 60 * 1000); // Wetter alle 15 Min. aktualisieren
   </script>
 </body>
 </html>
